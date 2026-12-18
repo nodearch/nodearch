@@ -98,9 +98,23 @@ export class RegistryService {
   private logHookError(message: string, err: unknown) {
     try {
       this.logger.error(message, err);
+      return;
     }
     catch {
+      // fall through to a plain-text attempt
+    }
+
+    try {
+      // String() itself can throw (e.g. a null-prototype object), so it is guarded too.
       this.logger.error(message, err instanceof Error ? err.message : String(err));
+    }
+    catch {
+      try {
+        this.logger.error(message);
+      }
+      catch {
+        // Logging must never throw from here; nothing else can be done.
+      }
     }
   }
 

@@ -4,13 +4,23 @@ import { Service } from '@nodearch/core';
 import { IAuthInfo, IJWT } from '../interfaces.js';
 import { KeycloakConfig } from './keycloak.config.js';
 
-// Upper bound on cached JWKS clients, since the realm can come from an unverified token.
-const MAX_JWKS_CLIENTS = 100;
+// Upper bound on cached realm key sets, since the realm can come from an unverified token.
+const MAX_REALM_KEY_SETS = 100;
+
+// Minimum time between JWKS refreshes for one realm when a token names an unknown key id.
+const KEY_SET_REFRESH_INTERVAL_MS = 10_000;
+
+interface IRealmKeys {
+  client: jwksClient.JwksClient;
+  keys: Map<string, string>;
+  fetchedAt: number;
+  inflight?: Promise<void>;
+}
 
 @Service({ export: true })
 export class KeycloakAuth {
   realmPattern: RegExp;
-  private jwksClients = new Map<string, jwksClient.JwksClient>();
+  private realmKeys = new Map<string, IRealmKeys>();
 
   constructor(private keycloakConfig: KeycloakConfig) {
     this.realmPattern = /^[a-zA-Z0-9_-]+$/;
@@ -88,59 +98,99 @@ export class KeycloakAuth {
     }
   }
 
-  private getJwksClient(jwksUri: string): jwksClient.JwksClient {
-    let client = this.jwksClients.get(jwksUri);
+  private getRealmKeys(jwksUri: string): IRealmKeys {
+    let entry = this.realmKeys.get(jwksUri);
 
-    if (!client) {
-      if (this.jwksClients.size >= MAX_JWKS_CLIENTS) {
+    if (!entry) {
+      if (this.realmKeys.size >= MAX_REALM_KEY_SETS) {
         // Evict the oldest entry so attacker-chosen realms can't grow the cache unbounded.
-        this.jwksClients.delete(this.jwksClients.keys().next().value!);
+        this.realmKeys.delete(this.realmKeys.keys().next().value!);
       }
 
-      client = jwksClient({
-        jwksUri,
-        cache: true,
-        rateLimit: true,
-        jwksRequestsPerMinute: 10
-      });
+      // Caching and throttling are done here, over the realm's whole key set (see getPublicKey).
+      entry = {
+        client: jwksClient({ jwksUri, cache: false, rateLimit: false }),
+        keys: new Map(),
+        fetchedAt: 0
+      };
 
-      this.jwksClients.set(jwksUri, client);
+      this.realmKeys.set(jwksUri, entry);
     }
 
-    return client;
+    return entry;
   }
 
+  /**
+   * Resolves the public key for `kid` from the realm's cached key set.
+   *
+   * An unknown `kid` refreshes the whole set, at most once per KEY_SET_REFRESH_INTERVAL_MS
+   * per realm. Tokens with made-up key ids can therefore only cause bounded JWKS traffic and
+   * can't starve legitimate lookups: every refresh loads all of the realm's current keys,
+   * including newly rotated ones.
+   */
+  private async getPublicKey(jwksUri: string, kid: string): Promise<string> {
+    const entry = this.getRealmKeys(jwksUri);
+
+    if (!entry.keys.has(kid)) {
+      if (entry.inflight) {
+        await entry.inflight;
+      }
+      else if (Date.now() - entry.fetchedAt >= KEY_SET_REFRESH_INTERVAL_MS) {
+        await this.refreshKeys(entry);
+      }
+    }
+
+    const key = entry.keys.get(kid);
+
+    if (!key) throw new Error('signing key not found');
+
+    return key;
+  }
+
+  private refreshKeys(entry: IRealmKeys): Promise<void> {
+    if (!entry.inflight) {
+      entry.inflight = entry.client.getSigningKeys()
+        .then(keys => {
+          entry.keys = new Map(keys.map(key => [key.kid, key.getPublicKey()]));
+        })
+        .finally(() => {
+          // Failed fetches are throttled too; the last good key set stays in use.
+          entry.fetchedAt = Date.now();
+          entry.inflight = undefined;
+        });
+    }
+
+    return entry.inflight;
+  }
 
   private async verifyToken(jwksUri: string, decodedToken: IJWT, token: string): Promise<IJWT> {
+    let publicKey: string;
+
+    try {
+      publicKey = await this.getPublicKey(jwksUri, decodedToken.header.kid);
+    }
+    catch (err: any) {
+      throw new Error('cannot verify token ' + err?.message);
+    }
+
     return new Promise((resolve, reject) => {
-      const client = this.getJwksClient(jwksUri);
-
-      client.getSigningKey(decodedToken.header.kid, (err: Error | null, key: jwksClient.SigningKey | undefined) => {
-        if (err || !key) {
-          return reject(new Error('cannot verify token ' + err?.message));
-        }
-
-        jwt.verify(
-          token,
-          key.getPublicKey(),
-          // Keep RS256 pinned unless the app explicitly configures other algorithms.
-          {
-            ...this.keycloakConfig.jwtVerify,
-            algorithms: this.keycloakConfig.jwtVerify?.algorithms ?? ['RS256'],
-            complete: true
-          },
-          (error: Error | null, decoded: string | jwt.Jwt | jwt.JwtPayload | undefined) => {
-            if (error || !decoded) {
-              return reject(new Error('cannot verify token ' + error?.message));
-            }
-            else if (!decoded) {
-              reject(new Error('invalid token'));
-            }
-
-            resolve(decoded as IJWT);
+      jwt.verify(
+        token,
+        publicKey,
+        // Keep RS256 pinned unless the app explicitly configures other algorithms.
+        {
+          ...this.keycloakConfig.jwtVerify,
+          algorithms: this.keycloakConfig.jwtVerify?.algorithms ?? ['RS256'],
+          complete: true
+        },
+        (error: Error | null, decoded: string | jwt.Jwt | jwt.JwtPayload | undefined) => {
+          if (error || !decoded) {
+            return reject(new Error('cannot verify token ' + error?.message));
           }
-        );
-      });
+
+          resolve(decoded as IJWT);
+        }
+      );
     });
   }
 

@@ -69,6 +69,18 @@ export class ExpressApp {
       const status = err?.status ?? err?.statusCode;
       let error: Error;
 
+      // Keep response headers the error asks for (WWW-Authenticate, Retry-After, ...),
+      // as Express's default handler would.
+      if (err?.headers && typeof err.headers === 'object') {
+        res.set(err.headers);
+      }
+
+      // Errors an app registered a custom handler for reach it unchanged (handlers are
+      // selected with instanceof); only the default rendering path is normalized below.
+      if (this.hasCustomErrorHandler(err)) {
+        return this.errorRegistry.handleError(err, res);
+      }
+
       if (err instanceof HttpError) {
         error = err;
       }
@@ -85,14 +97,13 @@ export class ExpressApp {
         error = err instanceof Error ? err : new Error(String(err));
       }
 
-      // Keep response headers the error asks for (WWW-Authenticate, Retry-After, ...),
-      // as Express's default handler would.
-      if (err?.headers && typeof err.headers === 'object') {
-        res.set(err.headers);
-      }
-
       this.errorRegistry.handleError(error, res);
     });
+  }
+
+  private hasCustomErrorHandler(err: unknown): boolean {
+    const customErrors = this.expressConfig.httpErrors?.customErrors;
+    return !!customErrors?.some(custom => err instanceof custom.error);
   }
 
   private registerResponseTimer(app: express.Application) {
