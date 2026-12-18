@@ -124,7 +124,11 @@ export class KeycloakAuth {
           token,
           key.getPublicKey(),
           // Keep RS256 pinned unless the app explicitly configures other algorithms.
-          { algorithms: ['RS256'], ...this.keycloakConfig.jwtVerify, complete: true },
+          {
+            ...this.keycloakConfig.jwtVerify,
+            algorithms: this.keycloakConfig.jwtVerify?.algorithms ?? ['RS256'],
+            complete: true
+          },
           (error: Error | null, decoded: string | jwt.Jwt | jwt.JwtPayload | undefined) => {
             if (error || !decoded) {
               return reject(new Error('cannot verify token ' + error?.message));

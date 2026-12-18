@@ -28,6 +28,12 @@ COPY --from=builder /app/package*.json ./
 # Install only production dependencies
 RUN npm ci --omit=dev && npm cache clean --force
 
+# @nodearch/swagger rewrites swagger-ui-dist's initializer at startup, so that single
+# file must stay writable for the unprivileged user.
+RUN if [ -f node_modules/swagger-ui-dist/swagger-initializer.js ]; then \
+      chown node:node node_modules/swagger-ui-dist/swagger-initializer.js; \
+    fi
+
 # Run as the unprivileged "node" user that ships with the official image
 USER node
 

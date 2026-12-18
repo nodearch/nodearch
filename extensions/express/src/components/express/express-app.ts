@@ -76,8 +76,19 @@ export class ExpressApp {
         // Client errors from body-parser & co. carry `expose` when their message is safe to return.
         error = new HttpError(status, err.expose ? err.message : 'Bad Request');
       }
+      else if (typeof status === 'number' && status > 500 && status < 600) {
+        // Keep deliberate server statuses (503, 504, ...) but never expose their message.
+        this.logger.error(err);
+        error = new HttpError(status, 'Server Error');
+      }
       else {
         error = err instanceof Error ? err : new Error(String(err));
+      }
+
+      // Keep response headers the error asks for (WWW-Authenticate, Retry-After, ...),
+      // as Express's default handler would.
+      if (err?.headers && typeof err.headers === 'object') {
+        res.set(err.headers);
       }
 
       this.errorRegistry.handleError(error, res);

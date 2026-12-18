@@ -2,7 +2,7 @@
   "changes": [
     {
       "packageName": "@nodearch/vault",
-      "comment": "Reject ".." path segments and URL-encode secret keys, roles and engine names to prevent Vault path traversal; upgrade axios to ^1.22.0",
+      "comment": "Reject dot-dot (..) path segments and URL-encode secret keys, roles and engine names to prevent Vault path traversal; upgrade axios to ^1.22.0",
       "type": "patch"
     }
   ],

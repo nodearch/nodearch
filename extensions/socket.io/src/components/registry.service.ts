@@ -56,7 +56,7 @@ export class RegistryService {
     socket.on('disconnect', () => {
       // A rejected hook must not become an unhandled rejection that crashes the process.
       this.onDisconnect(socket, namespaceInfo)
-        .catch((err) => this.logger.error(`onDisconnect hook failed - (Namespace) ${socket.nsp.name} (ID) ${socket.id}`, err));
+        .catch((err) => this.logHookError(`onDisconnect hook failed - (Namespace) ${socket.nsp.name} (ID) ${socket.id}`, err));
     });
 
     const nsInstance = (socket as any).nodearch.namespaceInstance as INamespace;
@@ -74,7 +74,7 @@ export class RegistryService {
     socket.onAny((eventName, ...args) => {
       // Client-controlled input reaches this hook; never let a rejection crash the process.
       this.onAny(socket, namespaceInfo, eventName, ...args)
-        .catch((err) => this.logger.error(`onAny hook failed - (Namespace) ${socket.nsp.name} (Event) ${eventName}`, err));
+        .catch((err) => this.logHookError(`onAny hook failed - (Namespace) ${socket.nsp.name} (Event) ${eventName}`, err));
     });
 
     namespaceInfo.events.forEach((eventInfo) => {
@@ -88,6 +88,20 @@ export class RegistryService {
 
       socket.on(eventName, this.getEventHandler(socket, namespaceInfo, eventInfo, componentEventHandler));
     });
+  }
+
+  /**
+   * Logs a rejected hook without ever throwing: the logger serializes objects with
+   * JSON.stringify, which throws on circular values and would re-create the unhandled
+   * rejection this handler exists to prevent.
+   */
+  private logHookError(message: string, err: unknown) {
+    try {
+      this.logger.error(message, err);
+    }
+    catch {
+      this.logger.error(message, err instanceof Error ? err.message : String(err));
+    }
   }
 
   private async onAny(socket: IO.Socket, namespaceInfo: INamespaceInfo, eventName: string, ...args: any[]) {
