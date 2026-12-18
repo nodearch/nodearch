@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { Service } from '@nodearch/core';
 import { VaultConfig } from '../vault.config.js';
+import { buildVaultUrl } from '../vault-url.js';
 import { IAppRoleAuthOptions, IAuthResponse } from '../../interfaces.js';
 import { VaultError } from '../../vault.error.js';
 
@@ -13,7 +14,7 @@ export class AppRoleAuthMethod {
 
       const result = await axios.request<IAuthResponse>({
         method: 'POST',
-        url: `${this.vaultConfig.hostname}/v1/auth/${options.engine}/login`,
+        url: buildVaultUrl(this.vaultConfig.hostname, 'auth', options.engine, 'login'),
         headers: {
           'Content-Type': 'application/json'
         },

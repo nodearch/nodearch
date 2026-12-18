@@ -32,7 +32,7 @@
     "email": "bluemax7o1@gmail.com"
   },
   "dependencies": {
-    "axios": "^1.7.9"
+    "axios": "^1.22.0"
   },
   "devDependencies": {
     "@nodearch/core": "workspace:^2.2.2",

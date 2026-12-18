@@ -4,9 +4,13 @@ import { Service } from '@nodearch/core';
 import { IAuthInfo, IJWT } from '../interfaces.js';
 import { KeycloakConfig } from './keycloak.config.js';
 
+// Upper bound on cached JWKS clients, since the realm can come from an unverified token.
+const MAX_JWKS_CLIENTS = 100;
+
 @Service({ export: true })
 export class KeycloakAuth {
   realmPattern: RegExp;
+  private jwksClients = new Map<string, jwksClient.JwksClient>();
 
   constructor(private keycloakConfig: KeycloakConfig) {
     this.realmPattern = /^[a-zA-Z0-9_-]+$/;
@@ -17,10 +21,12 @@ export class KeycloakAuth {
     const realm = realmName || this.getRealmFromJWT(decodedToken);
 
     this.validateRealmName(realm);
+    this.validateIssuerRealm(decodedToken, realm);
 
     const jwksUri = `${this.keycloakConfig.hostname}/realms/${realm}/protocol/openid-connect/certs`
 
     await this.verifyToken(jwksUri, decodedToken, token);
+    this.verifyAudience(decodedToken);
     this.verifyClaims(decodedToken);
 
     return {
@@ -63,10 +69,51 @@ export class KeycloakAuth {
     if (!matches) throw new Error('invalid realm name pattern');
   }
 
+  /**
+   * Keycloak always issues tokens with `iss` = `<frontend-url>/realms/<realm>`.
+   * Reject tokens whose issuer realm differs from the realm used to verify them.
+   */
+  private validateIssuerRealm(decodedToken: IJWT, realm: string) {
+    let issuerPath: string;
+
+    try {
+      issuerPath = new URL(decodedToken.payload.iss as string).pathname.replace(/\/+$/, '');
+    }
+    catch {
+      throw new Error('auth token is invalid');
+    }
+
+    if (!issuerPath.endsWith(`/realms/${realm}`)) {
+      throw new Error('auth token issuer does not match realm');
+    }
+  }
+
+  private getJwksClient(jwksUri: string): jwksClient.JwksClient {
+    let client = this.jwksClients.get(jwksUri);
+
+    if (!client) {
+      if (this.jwksClients.size >= MAX_JWKS_CLIENTS) {
+        // Evict the oldest entry so attacker-chosen realms can't grow the cache unbounded.
+        this.jwksClients.delete(this.jwksClients.keys().next().value!);
+      }
+
+      client = jwksClient({
+        jwksUri,
+        cache: true,
+        rateLimit: true,
+        jwksRequestsPerMinute: 10
+      });
+
+      this.jwksClients.set(jwksUri, client);
+    }
+
+    return client;
+  }
+
 
   private async verifyToken(jwksUri: string, decodedToken: IJWT, token: string): Promise<IJWT> {
     return new Promise((resolve, reject) => {
-      const client = jwksClient({ jwksUri });
+      const client = this.getJwksClient(jwksUri);
 
       client.getSigningKey(decodedToken.header.kid, (err: Error | null, key: jwksClient.SigningKey | undefined) => {
         if (err || !key) {
@@ -76,7 +123,8 @@ export class KeycloakAuth {
         jwt.verify(
           token,
           key.getPublicKey(),
-          { ...this.keycloakConfig.jwtVerify, complete: true },
+          // Keep RS256 pinned unless the app explicitly configures other algorithms.
+          { algorithms: ['RS256'], ...this.keycloakConfig.jwtVerify, complete: true },
           (error: Error | null, decoded: string | jwt.Jwt | jwt.JwtPayload | undefined) => {
             if (error || !decoded) {
               return reject(new Error('cannot verify token ' + error?.message));
@@ -90,6 +138,19 @@ export class KeycloakAuth {
         );
       });
     });
+  }
+
+  private verifyAudience(decodedToken: IJWT) {
+    const accepted = this.keycloakConfig.audience;
+
+    if (accepted === '*') return;
+
+    const { aud, azp } = decodedToken.payload;
+    const audiences = Array.isArray(aud) ? aud : aud ? [aud] : [];
+
+    if (!accepted.some(clientId => audiences.includes(clientId) || azp === clientId)) {
+      throw new Error('auth token was not issued for this client');
+    }
   }
 
   private verifyClaims(decodedToken: IJWT) {

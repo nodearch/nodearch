@@ -1,3 +1,10 @@
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+// Keys that must never be merged or set from data, to prevent prototype pollution.
+export function isUnsafeKey(key: PropertyKey): boolean {
+  return typeof key === 'string' && UNSAFE_KEYS.has(key);
+}
+
 export function isSpecial(value: any) {
   const stringValue = Object.prototype.toString.call(value);
   return stringValue === '[object RegExp]' || stringValue === '[object Date]';
@@ -16,6 +23,8 @@ export function mergeObject(target: any, source: any) {
   }
 
   Object.keys(source).forEach(function(key) {
+    if (isUnsafeKey(key)) return;
+
     if (!isMergeableObject(source[key]) || !target[key]) {
       destination[key] = clone(source[key]);
     }
@@ -82,6 +91,8 @@ export function handleObjectPath(objPath: any) {
 }
 
 export function assignValue(objRef: any, key: string, value: any) {
+  if (isUnsafeKey(key)) return;
+
   if (Array.isArray(objRef[key]) && Array.isArray(value)) {
     objRef[key].push(...value);
   }
@@ -97,6 +108,8 @@ export function assignValue(objRef: any, key: string, value: any) {
 export function deepMerge(target: any, source: any): any {
   // Iterate over all properties in the source object
   for (const key of Object.keys(source)) {
+    if (isUnsafeKey(key)) continue;
+
     // If the property is an object, recursively merge it
     if (isObject(target[key]) && isObject(source[key])) {
       deepMerge(target[key], source[key]);
@@ -117,6 +130,8 @@ export function deepMerge(target: any, source: any): any {
 export function set(obj: any, dottedPath: any, value: any): any {
   const pathParts = handleObjectPath(dottedPath);
   const lastPathPart = pathParts[pathParts.length - 1];
+
+  if (pathParts.some(isUnsafeKey)) return obj;
 
   let objRef = obj;
 

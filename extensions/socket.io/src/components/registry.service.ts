@@ -54,7 +54,9 @@ export class RegistryService {
     this.logger.info(`New socket connected - (Namespace) ${socket.nsp.name} (ID) ${socket.id}`);
 
     socket.on('disconnect', () => {
-      this.onDisconnect(socket, namespaceInfo);
+      // A rejected hook must not become an unhandled rejection that crashes the process.
+      this.onDisconnect(socket, namespaceInfo)
+        .catch((err) => this.logger.error(`onDisconnect hook failed - (Namespace) ${socket.nsp.name} (ID) ${socket.id}`, err));
     });
 
     const nsInstance = (socket as any).nodearch.namespaceInstance as INamespace;
@@ -70,7 +72,9 @@ export class RegistryService {
     }
 
     socket.onAny((eventName, ...args) => {
-      this.onAny(socket, namespaceInfo, eventName, ...args);
+      // Client-controlled input reaches this hook; never let a rejection crash the process.
+      this.onAny(socket, namespaceInfo, eventName, ...args)
+        .catch((err) => this.logger.error(`onAny hook failed - (Namespace) ${socket.nsp.name} (Event) ${eventName}`, err));
     });
 
     namespaceInfo.events.forEach((eventInfo) => {

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { Service } from '@nodearch/core';
 import { VaultConfig } from '../vault.config.js';
+import { buildVaultUrl } from '../vault-url.js';
 import { IDBGetCredsOptions, IDBGetCredsResponse } from '../../interfaces.js';
 import { VaultError } from '../../vault.error.js';
 
@@ -13,7 +14,7 @@ export class DBSecretEngine {
     try {
       const result = await axios.request<IDBGetCredsResponse>({
         method: 'GET',
-        url: `${this.vaultConfig.hostname}/v1/${options.engine}/creds/${options.role}`,
+        url: buildVaultUrl(this.vaultConfig.hostname, options.engine, 'creds', options.role),
         headers: {
           'X-Vault-Token': options.token
         },

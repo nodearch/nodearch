@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/keycloak",
+      "comment": "BREAKING: tokens must now be issued for your client: accepted only when \"aud\" contains or \"azp\" equals the configured \"audience\" (new option: a client id or list), which defaults to \"clientId\". Startup fails if neither is set; use audience: \"*\" to accept any client. Also: reject tokens whose iss realm differs from the verifying realm, cache and rate-limit JWKS clients per realm, keep RS256 pinned when jwtVerify omits algorithms, upgrade axios to ^1.22.0",
+      "type": "major"
+    }
+  ],
+  "packageName": "@nodearch/keycloak"
+}

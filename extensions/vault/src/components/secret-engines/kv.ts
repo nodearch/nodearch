@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { Service } from '@nodearch/core';
 import { VaultConfig } from '../vault.config.js';
+import { buildVaultUrl } from '../vault-url.js';
 import { IKVSecretEngineOptions, IKVData, IKVSecretResponse } from '../../interfaces.js';
 import { VaultError } from '../../vault.error.js';
 
@@ -10,7 +11,7 @@ export class KVSecretEngine {
 
   async createSecret(options: IKVSecretEngineOptions, secretKey: string, data: IKVData): Promise<void> {
     try {
-      const url = `${this.vaultConfig.hostname}/v1/${options.engine}/${secretKey}`;
+      const url = buildVaultUrl(this.vaultConfig.hostname, options.engine, secretKey);
 
       await axios.request({
         method: 'POST',
@@ -34,7 +35,7 @@ export class KVSecretEngine {
 
   async getSecret<T = any>(options: IKVSecretEngineOptions, secretKey: string): Promise<IKVSecretResponse<T>> {
     try {
-      const url = `${this.vaultConfig.hostname}/v1/${options.engine}/${secretKey}`;
+      const url = buildVaultUrl(this.vaultConfig.hostname, options.engine, secretKey);
 
       const result = await axios.request<IKVSecretResponse<T>>({
         method: 'GET',
@@ -58,7 +59,7 @@ export class KVSecretEngine {
 
   async listSecrets(options: IKVSecretEngineOptions, path?: string): Promise<string[]> {
     try {
-      const url = `${this.vaultConfig.hostname}/v1/${options.engine}${ path? '/' + path : '' }`;
+      const url = buildVaultUrl(this.vaultConfig.hostname, options.engine, path);
 
       const result = await axios.request<string[]>({
         method: 'LIST',
@@ -82,7 +83,7 @@ export class KVSecretEngine {
 
   async deleteSecret(options: IKVSecretEngineOptions, secretKey: string) {
     try {
-      const url = `${this.vaultConfig.hostname}/v1/${options.engine}/${secretKey}`;
+      const url = buildVaultUrl(this.vaultConfig.hostname, options.engine, secretKey);
 
       await axios.request({
         method: 'DELETE',

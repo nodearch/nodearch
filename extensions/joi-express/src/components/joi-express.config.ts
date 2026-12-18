@@ -13,10 +13,12 @@ export class JoiExpressConfig implements IJoiExpressAppOptions {
       external: 'joiOptions',
       required: false,
       defaults: {
+        // Unknown keys are accepted but removed, so undeclared fields (isAdmin, ownerId, ...)
+        // never reach controllers (mass assignment). Set stripUnknown: false to opt out.
         all: {
           allowUnknown: true,
           abortEarly: false,
-          stripUnknown: false
+          stripUnknown: { objects: true }
         }
       }
     });    

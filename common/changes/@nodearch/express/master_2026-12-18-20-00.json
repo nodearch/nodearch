@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/express",
+      "comment": "Security hardening: disable x-powered-by, add a final error handler so body-parser/middleware errors no longer return HTML stack traces, fix excludeRoutes being ignored for arrays (and bypassable with a query string), redact credential headers and cookie values in the HTTP logger",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@nodearch/express"
+}

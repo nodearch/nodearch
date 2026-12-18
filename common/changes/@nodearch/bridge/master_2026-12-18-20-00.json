@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/bridge",
+      "comment": "Upgrade @swc/core / @swc-node/register dev dependencies",
+      "type": "none"
+    }
+  ],
+  "packageName": "@nodearch/bridge"
+}

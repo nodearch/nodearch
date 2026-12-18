@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/blueprints",
+      "comment": "Upgrade handlebars to ~4.7.10 (JavaScript injection CVEs); Dockerfile template now uses npm ci, NODE_ENV=production and runs as the non-root node user",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@nodearch/blueprints"
+}
