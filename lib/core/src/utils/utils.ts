@@ -26,14 +26,14 @@ export function mergeObject(target: any, source: any) {
   const destination: any = {};
   if (isMergeableObject(target)) {
     Object.keys(target).forEach(function(key) {
-      if (isUnsafeKey(key)) return;
+      if (key === '__proto__') return;
 
       destination[key] = clone(target[key]);
     });
   }
 
   Object.keys(source).forEach(function(key) {
-    if (isUnsafeKey(key)) return;
+    if (key === '__proto__') return;
 
     const targetValue = isMergeableObject(target) ? ownValue(target, key) : undefined;
 
@@ -103,7 +103,7 @@ export function handleObjectPath(objPath: any) {
 }
 
 export function assignValue(objRef: any, key: string, value: any) {
-  if (isUnsafeKey(key)) return;
+  if (key === '__proto__') return;
 
   const current = ownValue(objRef, key);
 
@@ -122,7 +122,7 @@ export function assignValue(objRef: any, key: string, value: any) {
 export function deepMerge(target: any, source: any): any {
   // Iterate over all properties in the source object
   for (const key of Object.keys(source)) {
-    if (isUnsafeKey(key)) continue;
+    if (key === '__proto__') continue;
 
     const targetValue = ownValue(target, key);
 
