@@ -46,8 +46,10 @@ export class ValidationMiddleware implements IMiddleware<JoiSchema> {
         req[part] = result[part];
       }
       else if (unstripped && !hasOwn(unstripped, part)) {
-        // Removed even without unknown-key stripping: the schema strips this part explicitly.
-        req[part] = undefined;
+        // Removed even without unknown-key stripping: treated as an explicit removal. params and
+        // query are reset to empty objects (never undefined) so keyed lookups downstream can't
+        // crash, e.g. when a schema forces stripping through its own preferences.
+        req[part] = part === 'body' ? undefined : {};
       }
       // Otherwise it was only removed as an undeclared part: leave it as sent.
     }
@@ -60,16 +62,19 @@ export class ValidationMiddleware implements IMiddleware<JoiSchema> {
   /**
    * Re-validates without unknown-key stripping, to tell parts/headers the schema removes on
    * purpose (`.strip()`, in any branch of a composite or conditional schema) from ones that
-   * were merely undeclared. Returns undefined when that can't be determined.
+   * were merely undeclared.
+   *
+   * Keeping unknown keys can make this pass fail where the real one succeeded (e.g. an
+   * extra field breaking `.max()`). Joi still returns the processed value with `.strip()`
+   * removals applied, and every key is processed (abortEarly: false), so that value is used
+   * either way: a failed replay must not undo deliberate removals.
    */
   private validateWithoutStripping(value: object, schema: JoiSchema, prefs: Joi.ValidationOptions, stripped: any): any {
     if (!prefs.stripUnknown) {
       return stripped;
     }
 
-    const { error, value: unstripped } = schema.validate(value, { ...prefs, stripUnknown: false, allowUnknown: true });
-
-    return error ? undefined : unstripped;
+    return schema.validate(value, { ...prefs, stripUnknown: false, allowUnknown: true, abortEarly: false }).value;
   }
 
   /**

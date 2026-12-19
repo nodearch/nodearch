@@ -19,13 +19,22 @@ export class ErrorRegistry {
 
     const httpError: HttpError = error instanceof HttpError ? error : new InternalServerError(error.message);
 
+    if (httpError instanceof InternalServerError) {
+      this.logger.error(httpError);
+    }
+
+    // A response already started (e.g. a controller sent one, then threw): it can't carry an
+    // error body, and touching its headers would throw before anything is logged.
+    if (res.headersSent) {
+      if (!(httpError instanceof InternalServerError)) this.logger.error(httpError);
+      return;
+    }
+
     // res.json() keeps a Content-Type set earlier (e.g. text/html by app middleware), which
     // could let an error message be rendered as HTML. Error bodies are always JSON.
     res.type('json');
 
-    if (httpError instanceof InternalServerError) { 
-      this.logger.error(httpError);
-      
+    if (httpError instanceof InternalServerError) {
       res.status(httpError.code).json({
         error: 'Internal Server Error'
       });

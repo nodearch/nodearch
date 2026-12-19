@@ -110,8 +110,7 @@ export class KeycloakAuth {
 
     if (!entry) {
       if (this.realmKeys.size >= MAX_REALM_KEY_SETS) {
-        // Evict the oldest entry so attacker-chosen realms can't grow the cache unbounded.
-        this.realmKeys.delete(this.realmKeys.keys().next().value!);
+        this.evictOneRealm();
       }
 
       // Caching and throttling are done here, over the realm's whole key set (see getPublicKey).
@@ -126,6 +125,23 @@ export class KeycloakAuth {
     }
 
     return entry;
+  }
+
+  /**
+   * Evicts the oldest realm so attacker-chosen realms can't grow the cache unbounded. Realms
+   * with a refresh in progress are kept, so churn can't drop an in-flight fetch and let a
+   * replacement entry start a second one for the same realm.
+   */
+  private evictOneRealm() {
+    for (const [uri, entry] of this.realmKeys) {
+      if (!entry.inflight) {
+        this.realmKeys.delete(uri);
+        return;
+      }
+    }
+
+    // Every cached realm is refreshing (only under heavy churn): fall back to the oldest.
+    this.realmKeys.delete(this.realmKeys.keys().next().value!);
   }
 
   /**
