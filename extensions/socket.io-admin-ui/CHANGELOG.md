@@ -1,6 +1,13 @@
 # Change Log - @nodearch/socket.io-admin-ui
 
-This log was last generated on Sun, 26 Jan 2025 23:38:48 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 01:59:56 GMT and should not be manually modified.
+
+## 2.0.0
+Sat, 19 Dec 2026 01:59:56 GMT
+
+### Breaking changes
+
+- BREAKING: the admin UI no longer defaults to auth: false. When enabled it refuses to start unless options.auth is configured (basic auth with a bcrypt password hash); an explicit auth: false is allowed outside production only and logs a warning
 
 ## 1.1.2
 Sun, 26 Jan 2025 23:38:48 GMT

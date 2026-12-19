@@ -33,7 +33,7 @@
     "email": "bluemax7o1@gmail.com"
   },
   "dependencies": {
-    "@nodearch/core": "workspace:^2.2.2",
+    "@nodearch/core": "workspace:^2.2.3",
     "fork-child": "~0.2.3"
   },
   "devDependencies": {

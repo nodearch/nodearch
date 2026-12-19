@@ -1,6 +1,13 @@
 # Change Log - @nodearch/keycloak
 
-This log was last generated on Sun, 26 Jan 2025 23:38:48 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 01:59:56 GMT and should not be manually modified.
+
+## 3.0.0
+Sat, 19 Dec 2026 01:59:56 GMT
+
+### Breaking changes
+
+- BREAKING: tokens must now be issued for your client: accepted only when "aud" contains or "azp" equals the configured "audience" (new option: a client id or list), which defaults to "clientId". Startup fails if neither is set; use audience: "*" to accept any client. Also: reject tokens whose iss realm differs from the verifying realm, cache and rate-limit JWKS clients per realm, keep RS256 pinned when jwtVerify omits algorithms, upgrade axios to ^1.22.0
 
 ## 2.1.2
 Sun, 26 Jan 2025 23:38:48 GMT
