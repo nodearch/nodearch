@@ -54,7 +54,9 @@ export class RegistryService {
     this.logger.info(`New socket connected - (Namespace) ${socket.nsp.name} (ID) ${socket.id}`);
 
     socket.on('disconnect', () => {
-      this.onDisconnect(socket, namespaceInfo);
+      // A rejected hook must not become an unhandled rejection that crashes the process.
+      this.onDisconnect(socket, namespaceInfo)
+        .catch((err) => this.logHookError(`onDisconnect hook failed - (Namespace) ${socket.nsp.name} (ID) ${socket.id}`, err));
     });
 
     const nsInstance = (socket as any).nodearch.namespaceInstance as INamespace;
@@ -70,7 +72,9 @@ export class RegistryService {
     }
 
     socket.onAny((eventName, ...args) => {
-      this.onAny(socket, namespaceInfo, eventName, ...args);
+      // Client-controlled input reaches this hook; never let a rejection crash the process.
+      this.onAny(socket, namespaceInfo, eventName, ...args)
+        .catch((err) => this.logHookError(`onAny hook failed - (Namespace) ${socket.nsp.name} (Event) ${eventName}`, err));
     });
 
     namespaceInfo.events.forEach((eventInfo) => {
@@ -84,6 +88,34 @@ export class RegistryService {
 
       socket.on(eventName, this.getEventHandler(socket, namespaceInfo, eventInfo, componentEventHandler));
     });
+  }
+
+  /**
+   * Logs a rejected hook without ever throwing: the logger serializes objects with
+   * JSON.stringify, which throws on circular values and would re-create the unhandled
+   * rejection this handler exists to prevent.
+   */
+  private logHookError(message: string, err: unknown) {
+    try {
+      this.logger.error(message, err);
+      return;
+    }
+    catch {
+      // fall through to a plain-text attempt
+    }
+
+    try {
+      // String() itself can throw (e.g. a null-prototype object), so it is guarded too.
+      this.logger.error(message, err instanceof Error ? err.message : String(err));
+    }
+    catch {
+      try {
+        this.logger.error(message);
+      }
+      catch {
+        // Logging must never throw from here; nothing else can be done.
+      }
+    }
   }
 
   private async onAny(socket: IO.Socket, namespaceInfo: INamespaceInfo, eventName: string, ...args: any[]) {

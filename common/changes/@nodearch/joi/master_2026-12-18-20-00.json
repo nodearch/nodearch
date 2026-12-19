@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/joi",
+      "comment": "Upgrade joi dev dependency",
+      "type": "none"
+    }
+  ],
+  "packageName": "@nodearch/joi"
+}

@@ -15,10 +15,10 @@ export class SocketIOAdminUIConfig implements SocketIOAdminUIOptions {
   
     this.options = config.env({
       external: 'options',
+      // No default for `auth`: the admin UI exposes every socket's handshake (headers,
+      // cookies) and can disconnect clients, so apps must configure auth explicitly.
       defaults: {
-        all: {
-          auth: false
-        }
+        all: {}
       }
     });
 

@@ -4,6 +4,11 @@ export interface IKeycloakOptions {
   hostname?: string;
   issuer?: string;
   clientId?: string;
+  /**
+   * Client id(s) a token must be issued for: accepted when the token's `aud` contains,
+   * or its `azp` equals, one of them. Defaults to `clientId`. Use '*' to accept any client.
+   */
+  audience?: string | string[];
   jwtVerify?: jwt.VerifyOptions;
   claims?: {
     [key: string]: string | number | boolean | { (value: any): boolean };

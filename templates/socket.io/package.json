@@ -27,7 +27,7 @@
     "@nodearch/socket.io-redis": "workspace:^1.1.2",
     "@nodearch/ioredis": "workspace:^1.1.2",
     "@nodearch/socket.io-admin-ui": "workspace:^1.1.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.4"
   },
   "nodearch": {}
 }

@@ -8,6 +8,21 @@ import { ExpressConfig } from './express.config.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ClassConstructor } from '@nodearch/core/utils';
+import { ErrorRegistry } from '../errors/error-registry.js';
+import { HttpError } from '../errors/http-errors.js';
+
+const REDACTED = '[REDACTED]';
+
+// Credential-carrying headers are never written to the HTTP log by the default formatter.
+const SENSITIVE_HEADERS = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'x-auth-token',
+  'x-access-token'
+]);
 
 
 @Service()
@@ -19,11 +34,14 @@ export class ExpressApp {
     private readonly expressParser: ExpressParser,
     private readonly expressConfig: ExpressConfig,
     private readonly appContext: AppContext,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly errorRegistry: ErrorRegistry
   ) {}
 
   create(): express.Application {
     const app = express();
+    app.disable('x-powered-by');
+
     const expressInfo = this.expressParser.getExpressInfo();
 
     this.registerResponseTimer(app);
@@ -32,8 +50,60 @@ export class ExpressApp {
     this.registerGlobalMiddleware(app);
     this.registerStatic(app);
     this.registerRouter(expressInfo, app);
+    this.registerErrorHandler(app);
 
     return app;
+  }
+
+  /**
+   * Errors raised outside route handlers (body parsing, payload too large, global middleware)
+   * would otherwise reach Express's default handler, which returns HTML stack traces whenever
+   * NODE_ENV !== 'production'. Route them through the ErrorRegistry instead.
+   */
+  private registerErrorHandler(app: express.Application) {
+    app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (res.headersSent) {
+        return next(err);
+      }
+
+      const status = err?.status ?? err?.statusCode;
+      let error: Error;
+
+      // Keep response headers the error asks for (WWW-Authenticate, Retry-After, ...),
+      // as Express's default handler would.
+      if (err?.headers && typeof err.headers === 'object') {
+        res.set(err.headers);
+      }
+
+      // Errors an app registered a custom handler for reach it unchanged (handlers are
+      // selected with instanceof); only the default rendering path is normalized below.
+      if (this.hasCustomErrorHandler(err)) {
+        return this.errorRegistry.handleError(err, res);
+      }
+
+      if (err instanceof HttpError) {
+        error = err;
+      }
+      else if (typeof status === 'number' && status >= 400 && status < 500) {
+        // Client errors from body-parser & co. carry `expose` when their message is safe to return.
+        error = new HttpError(status, err.expose ? err.message : 'Bad Request');
+      }
+      else if (typeof status === 'number' && status > 500 && status < 600) {
+        // Keep deliberate server statuses (503, 504, ...) but never expose their message.
+        this.logger.error(err);
+        error = new HttpError(status, 'Server Error');
+      }
+      else {
+        error = err instanceof Error ? err : new Error(String(err));
+      }
+
+      this.errorRegistry.handleError(error, res);
+    });
+  }
+
+  private hasCustomErrorHandler(err: unknown): boolean {
+    const customErrors = this.expressConfig.httpErrors?.customErrors;
+    return !!customErrors?.some(custom => err instanceof custom.error);
   }
 
   private registerResponseTimer(app: express.Application) {
@@ -72,23 +142,40 @@ export class ExpressApp {
   }
 
   private isRouteExcluded(req: express.Request, config: IHttpLogger) {
-    if (
-      !config.excludeRoutes || 
-      !config.excludeRoutes.length || 
-      typeof config.excludeRoutes !== 'function'
-    ) {
+    const excludeRoutes = config.excludeRoutes;
+
+    if (!excludeRoutes) {
       return false;
     }
 
-    if (Array.isArray(config.excludeRoutes)) {
-      return config.excludeRoutes
-        .some(
-          route => route.method.toLowerCase() === req.method.toLowerCase() && route.path === req.originalUrl
-        );
+    if (typeof excludeRoutes === 'function') {
+      return excludeRoutes(req);
     }
-    else {
-      return config.excludeRoutes(req);
+
+    // Compare without the query string, so `/login?x=1` can't bypass an exclusion of `/login`.
+    const requestPath = req.originalUrl.split('?')[0];
+
+    return excludeRoutes.some(
+      route => route.method.toLowerCase() === req.method.toLowerCase() && route.path === requestPath
+    );
+  }
+
+  private redactHeaders(headers: express.Request['headers']) {
+    const redacted: Record<string, unknown> = { ...headers };
+
+    for (const name of Object.keys(redacted)) {
+      if (SENSITIVE_HEADERS.has(name.toLowerCase())) {
+        redacted[name] = REDACTED;
+      }
     }
+
+    return redacted;
+  }
+
+  private redactCookies(cookies: Record<string, unknown> | undefined) {
+    if (!cookies) return cookies;
+
+    return Object.fromEntries(Object.keys(cookies).map(name => [name, REDACTED]));
   }
 
   private getHttpLoggerMessage(req: express.Request, res: express.Response, config: IHttpLogger) {
@@ -96,8 +183,8 @@ export class ExpressApp {
 
     if (config.showHeaders) {
       message += ' - headers=';
-      message += typeof config.showHeaders === 'function' ? 
-        config.showHeaders(req.headers) : JSON.stringify(req.headers);
+      message += typeof config.showHeaders === 'function' ?
+        config.showHeaders(req.headers) : JSON.stringify(this.redactHeaders(req.headers));
     }
 
     if (config.showBody) {
@@ -121,7 +208,7 @@ export class ExpressApp {
     if (config.showCookies) {
       message += ' - cookies=';
       message += typeof config.showCookies === 'function' ? 
-        config.showCookies(req.cookies) : JSON.stringify(req.cookies);
+        config.showCookies(req.cookies) : JSON.stringify(this.redactCookies(req.cookies));
     }
 
     if (config.showStatus) {

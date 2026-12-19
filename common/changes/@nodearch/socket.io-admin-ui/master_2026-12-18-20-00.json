@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/socket.io-admin-ui",
+      "comment": "BREAKING: the admin UI no longer defaults to auth: false. When enabled it refuses to start unless options.auth is configured (basic auth with a bcrypt password hash); an explicit auth: false is allowed outside production only and logs a warning",
+      "type": "major"
+    }
+  ],
+  "packageName": "@nodearch/socket.io-admin-ui"
+}

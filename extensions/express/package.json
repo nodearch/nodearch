@@ -36,7 +36,7 @@
     "@nodearch/openapi": "workspace:^1.1.2",
     "@types/express": "^5.0.0",
     "@types/body-parser": "^1.19.5",
-    "express": "^4.21.2",
+    "express": "^4.22.3",
     "@types/node": "^22.10.10",
     "rimraf": "^6.0.1",
     "typescript": "^5.7.3"

@@ -5,6 +5,9 @@ on:
     branches:
     - master
 
+# Least privilege: publishing only needs to push the version-bump commit and tags.
+permissions:
+  contents: write
 
 jobs:
   publish:
@@ -15,7 +18,7 @@ jobs:
       with:
         fetch-depth: 0
     - name: install node v20
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
         node-version: 20
     - name: Checking for missing change logs...

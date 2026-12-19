@@ -6,6 +6,7 @@ import { IJWT } from '../interfaces.js';
 export class KeycloakConfig {
 
   clientId: string;
+  audience: string[] | '*';
   hostname: string;
   issuer: string;
   jwtVerify: VerifyOptions;
@@ -16,10 +17,17 @@ export class KeycloakConfig {
 
   constructor(config: ConfigManager) {
 
-    this.clientId = config.env({
-      defaults: { all: 'master' },
-      external: 'clientId'
+    const explicitClientId = config.env<string | undefined>({
+      external: 'clientId',
+      required: false
     });
+
+    this.clientId = explicitClientId ?? 'master';
+
+    this.audience = this.resolveAudience(
+      config.env<string | string[] | undefined>({ external: 'audience', required: false }),
+      explicitClientId
+    );
 
     this.hostname = this.formatHostName(
       config.env({
@@ -54,6 +62,33 @@ export class KeycloakConfig {
       required: false,
       external: 'claims'
     })
+  }
+
+  /**
+   * Tokens are bound to the client(s) they were issued for (`aud` or `azp`), so a token minted
+   * for another client in the same realm is not accepted. Fails closed at startup when nothing
+   * is configured.
+   */
+  private resolveAudience(audience: string | string[] | undefined, clientId: string | undefined): string[] | '*' {
+    if (audience === '*') return '*';
+
+    if (audience !== undefined) {
+      const list = Array.isArray(audience) ? audience : [audience];
+
+      if (!list.length || list.some(x => typeof x !== 'string' || !x)) {
+        throw new Error('Keycloak config: "audience" must be a client id, a non-empty list of client ids, or "*".');
+      }
+
+      return list;
+    }
+
+    if (clientId) return [clientId];
+
+    throw new Error(
+      'Keycloak config: set "clientId" (or "audience": a client id or list of client ids) so only tokens ' +
+      'issued for your client(s) are accepted (matched against the token\'s "aud" or "azp"). ' +
+      'Use "audience": "*" to accept tokens issued to any client in the realm.'
+    );
   }
 
   private formatHostName(hostname: string) {

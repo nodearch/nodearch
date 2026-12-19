@@ -1,3 +1,18 @@
+/**
+ * Prototype-pollution protection for the merge/set helpers:
+ * - `__proto__` is never copied or assigned (assigning it would swap an object's prototype).
+ * - Existing values are only read from *own* properties, so paths such as
+ *   `constructor.prototype` can't walk into `Object.prototype`, while legitimate data keys
+ *   named `constructor` or `prototype` are still merged and set normally.
+ */
+export function isUnsafeKey(key: unknown): boolean {
+  return String(key) === '__proto__';
+}
+
+function ownValue(obj: any, key: string): any {
+  return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined;
+}
+
 export function isSpecial(value: any) {
   const stringValue = Object.prototype.toString.call(value);
   return stringValue === '[object RegExp]' || stringValue === '[object Date]';
@@ -11,16 +26,22 @@ export function mergeObject(target: any, source: any) {
   const destination: any = {};
   if (isMergeableObject(target)) {
     Object.keys(target).forEach(function(key) {
+      if (key === '__proto__') return;
+
       destination[key] = clone(target[key]);
     });
   }
 
   Object.keys(source).forEach(function(key) {
-    if (!isMergeableObject(source[key]) || !target[key]) {
+    if (key === '__proto__') return;
+
+    const targetValue = isMergeableObject(target) ? ownValue(target, key) : undefined;
+
+    if (!isMergeableObject(source[key]) || !targetValue) {
       destination[key] = clone(source[key]);
     }
     else {
-      destination[key] = merge(target[key], source[key]);
+      destination[key] = merge(targetValue, source[key]);
     }
   });
 
@@ -82,12 +103,16 @@ export function handleObjectPath(objPath: any) {
 }
 
 export function assignValue(objRef: any, key: string, value: any) {
-  if (Array.isArray(objRef[key]) && Array.isArray(value)) {
-    objRef[key].push(...value);
+  if (key === '__proto__') return;
+
+  const current = ownValue(objRef, key);
+
+  if (Array.isArray(current) && Array.isArray(value)) {
+    current.push(...value);
   }
-  else if (isObject(objRef[key]) && isObject(value)) {
+  else if (isObject(current) && isObject(value)) {
     // Object.assign(objRef[key], value);
-    deepMerge(objRef[key], value);
+    deepMerge(current, value);
   }
   else {
     objRef[key] = value;
@@ -97,13 +122,17 @@ export function assignValue(objRef: any, key: string, value: any) {
 export function deepMerge(target: any, source: any): any {
   // Iterate over all properties in the source object
   for (const key of Object.keys(source)) {
+    if (key === '__proto__') continue;
+
+    const targetValue = ownValue(target, key);
+
     // If the property is an object, recursively merge it
-    if (isObject(target[key]) && isObject(source[key])) {
-      deepMerge(target[key], source[key]);
+    if (isObject(targetValue) && isObject(source[key])) {
+      deepMerge(targetValue, source[key]);
     }
     // If the property is an array, concatenate it
-    else if (Array.isArray(target[key]) && Array.isArray(source[key])) {
-      target[key] = target[key].concat(source[key]);
+    else if (Array.isArray(targetValue) && Array.isArray(source[key])) {
+      target[key] = targetValue.concat(source[key]);
     }
     // Otherwise, assign the value from the source object to the target object
     else {
@@ -115,8 +144,19 @@ export function deepMerge(target: any, source: any): any {
 }
 
 export function set(obj: any, dottedPath: any, value: any): any {
-  const pathParts = handleObjectPath(dottedPath);
+  // Normalise every segment to a string first: a non-string segment (e.g. ['__proto__'])
+  // would otherwise be coerced to an unsafe key during property lookup.
+  const pathParts: string[] = Array.from(handleObjectPath(dottedPath), (part: unknown) => {
+    if (typeof part !== 'string' && typeof part !== 'number') {
+      throw new Error('path segments must be strings or numbers');
+    }
+
+    return String(part);
+  });
+
   const lastPathPart = pathParts[pathParts.length - 1];
+
+  if (pathParts.some(isUnsafeKey)) return obj;
 
   let objRef = obj;
 
@@ -124,8 +164,9 @@ export function set(obj: any, dottedPath: any, value: any): any {
   for (let i = 0; i < pathParts.length - 1; i++) {
     const pathPart = pathParts[i];
 
-    // if path doesn't exist create it
-    if (!objRef[pathPart]) {
+    // if path doesn't exist (as an own property) create it, so inherited members such as
+    // `constructor` are never traversed into
+    if (!ownValue(objRef, pathPart)) {
       objRef[pathPart] = {};
     }
 

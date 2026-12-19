@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/prisma",
+      "comment": "Hold prisma dev dependencies on 6.4.x for local builds",
+      "type": "none"
+    }
+  ],
+  "packageName": "@nodearch/prisma"
+}

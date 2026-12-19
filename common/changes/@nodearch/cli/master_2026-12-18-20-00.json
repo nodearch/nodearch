@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "packageName": "@nodearch/cli",
+      "comment": "Upgrade axios to ^1.22.0 and @swc/core / @swc-node/register to current releases to pick up security fixes",
+      "type": "patch"
+    }
+  ],
+  "packageName": "@nodearch/cli"
+}
