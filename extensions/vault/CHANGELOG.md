@@ -1,6 +1,13 @@
 # Change Log - @nodearch/vault
 
-This log was last generated on Sun, 26 Jan 2025 23:38:48 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 02:13:59 GMT and should not be manually modified.
+
+## 2.1.3
+Sat, 19 Dec 2026 02:13:59 GMT
+
+### Patches
+
+- Reject dot-dot (..) path segments and URL-encode secret keys, roles and engine names to prevent Vault path traversal; upgrade axios to ^1.22.0
 
 ## 2.1.2
 Sun, 26 Jan 2025 23:38:48 GMT

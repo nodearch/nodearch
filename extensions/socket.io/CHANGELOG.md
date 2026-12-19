@@ -1,6 +1,13 @@
 # Change Log - @nodearch/socket.io
 
-This log was last generated on Wed, 05 Nov 2025 13:43:35 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 02:13:59 GMT and should not be manually modified.
+
+## 1.1.4
+Sat, 19 Dec 2026 02:13:59 GMT
+
+### Patches
+
+- Catch errors thrown by onAny/onDisconnect hooks so they cannot crash the process via unhandled rejections
 
 ## 1.1.3
 Wed, 05 Nov 2025 13:43:35 GMT

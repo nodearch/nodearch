@@ -31,14 +31,14 @@
     "reflect-metadata": "^0.2.2"
   },
   "dependencies": {
-    "@nodearch/core": "workspace:^2.2.2",
+    "@nodearch/core": "workspace:^2.2.3",
     "@nodearch/command": "workspace:^1.1.2",
-    "@nodearch/cli": "workspace:^2.2.8",
-    "@nodearch/express": "workspace:^2.2.0",
+    "@nodearch/cli": "workspace:^2.2.9",
+    "@nodearch/express": "workspace:^2.2.1",
     "@nodearch/openapi": "workspace:^1.1.2",
     "@nodearch/swagger": "workspace:^1.1.2",
     "@nodearch/joi": "workspace:^1.1.2",
-    "@nodearch/joi-express": "workspace:^1.1.2",
+    "@nodearch/joi-express": "workspace:^2.0.0",
     "@nodearch/mocha": "workspace:^1.1.2",
     "joi": "^17.13.9",
     "express": "^4.22.3",

@@ -1,6 +1,13 @@
 # Change Log - @nodearch/cli
 
-This log was last generated on Thu, 25 Sep 2025 13:07:17 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 02:13:59 GMT and should not be manually modified.
+
+## 2.2.9
+Sat, 19 Dec 2026 02:13:59 GMT
+
+### Patches
+
+- Upgrade axios to ^1.22.0 and @swc/core / @swc-node/register to current releases to pick up security fixes
 
 ## 2.2.8
 Thu, 25 Sep 2025 13:07:17 GMT

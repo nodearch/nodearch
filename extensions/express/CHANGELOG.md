@@ -1,6 +1,13 @@
 # Change Log - @nodearch/express
 
-This log was last generated on Tue, 04 Aug 2026 10:48:57 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 02:13:59 GMT and should not be manually modified.
+
+## 2.2.1
+Sat, 19 Dec 2026 02:13:59 GMT
+
+### Patches
+
+- Security hardening: disable x-powered-by, add a final error handler so body-parser/middleware errors no longer return HTML stack traces, fix excludeRoutes being ignored for arrays (and bypassable with a query string), redact credential headers and cookie values in the HTTP logger
 
 ## 2.2.0
 Tue, 04 Aug 2026 10:48:57 GMT

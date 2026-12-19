@@ -2,6 +2,34 @@
   "name": "@nodearch/joi-express",
   "entries": [
     {
+      "version": "2.0.0",
+      "tag": "@nodearch/joi-express_v2.0.0",
+      "date": "Sat, 19 Dec 2026 02:13:59 GMT",
+      "comments": {
+        "major": [
+          {
+            "comment": "BREAKING: unknown keys in body, query and params are now stripped by default (stripUnknown: { objects: true }) so undeclared fields never reach controllers; opt out per schema with .unknown(true) or globally with joiOptions.stripUnknown: false. Only request parts present in the schema are validated and written back, and validated headers are merged onto the original headers instead of replacing them",
+            "author": "Ahmed Ali <bluemax7o1@gmail.com>",
+            "commit": "99705a080ab49375bb739dc34829041c32e9fa84"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"@nodearch/core\" from `^2.2.2` to `2.2.3`"
+          },
+          {
+            "comment": "Updating dependency \"@nodearch/express\" from `^2.2.0` to `2.2.1`"
+          },
+          {
+            "comment": "Updating dependency \"@nodearch/core\" from `^2.2.2` to `2.2.3`"
+          },
+          {
+            "comment": "Updating dependency \"@nodearch/express\" from `^2.2.0` to `2.2.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "1.1.2",
       "tag": "@nodearch/joi-express_v1.1.2",
       "date": "Sun, 26 Jan 2025 23:38:48 GMT",

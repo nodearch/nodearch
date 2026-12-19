@@ -1,6 +1,13 @@
 # Change Log - @nodearch/core
 
-This log was last generated on Sun, 26 Jan 2025 23:38:48 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 02:13:59 GMT and should not be manually modified.
+
+## 2.2.3
+Sat, 19 Dec 2026 02:13:59 GMT
+
+### Patches
+
+- Guard deepMerge, set and merge utilities against prototype pollution (__proto__, constructor, prototype keys are ignored)
 
 ## 2.2.2
 Sun, 26 Jan 2025 23:38:48 GMT

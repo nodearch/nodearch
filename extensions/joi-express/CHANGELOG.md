@@ -1,6 +1,13 @@
 # Change Log - @nodearch/joi-express
 
-This log was last generated on Sun, 26 Jan 2025 23:38:48 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 02:13:59 GMT and should not be manually modified.
+
+## 2.0.0
+Sat, 19 Dec 2026 02:13:59 GMT
+
+### Breaking changes
+
+- BREAKING: unknown keys in body, query and params are now stripped by default (stripUnknown: { objects: true }) so undeclared fields never reach controllers; opt out per schema with .unknown(true) or globally with joiOptions.stripUnknown: false. Only request parts present in the schema are validated and written back, and validated headers are merged onto the original headers instead of replacing them
 
 ## 1.1.2
 Sun, 26 Jan 2025 23:38:48 GMT
