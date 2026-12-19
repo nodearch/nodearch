@@ -3,24 +3,15 @@ import { Middleware, IMiddleware, BadRequest } from '@nodearch/express';
 import { JoiSchema } from '../interfaces.js';
 import { JoiExpressConfig } from './joi-express.config.js';
 
-const REQUEST_PARTS = ['body', 'params', 'query', 'headers'] as const;
+const VALUE_PARTS = ['body', 'params', 'query'] as const;
 
-interface IPreparedSchema {
-  schema: Joi.Schema;
-  /**
-   * True when undeclared request parts are guaranteed to survive validation, so a part
-   * missing from the result was explicitly removed by the schema (e.g. `.strip()`).
-   */
-  keepsUndeclaredParts: boolean;
-  /** Header names the schema declares, when it can be determined. */
-  declaredHeaders: string[];
+function hasOwn(obj: unknown, key: string): boolean {
+  return !!obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
 }
 
 
 @Middleware({ export: true })
 export class ValidationMiddleware implements IMiddleware<JoiSchema> {
-
-  private readonly prepared = new WeakMap<JoiSchema, IPreparedSchema>();
 
   constructor(
     private readonly config: JoiExpressConfig
@@ -28,7 +19,8 @@ export class ValidationMiddleware implements IMiddleware<JoiSchema> {
 
   async handler(data: { args: any, options: JoiSchema }) {
     const req = data.args.req;
-    const { schema, keepsUndeclaredParts, declaredHeaders } = this.prepare(data.options);
+    const schema = data.options;
+    const prefs = this.config.joiOptions ?? {};
 
     const objectToValidate = {
       body: req.body,
@@ -40,74 +32,69 @@ export class ValidationMiddleware implements IMiddleware<JoiSchema> {
     let result: any;
 
     try {
-      result = Joi.attempt(objectToValidate, schema, this.config.joiOptions);
+      // The route schema is validated exactly as written (its own unknown-key rules apply).
+      result = Joi.attempt(objectToValidate, schema, prefs);
     }
     catch(err: any) {
       throw new BadRequest(err.message, err.details);
     }
 
-    for (const part of REQUEST_PARTS) {
-      if (part === 'headers') {
-        if (result.headers) {
-          // Merged, never replaced: undeclared headers (Authorization, cookies, ...) must stay
-          // available downstream, but declared headers the schema removed must not come back.
-          const headers = { ...req.headers, ...result.headers };
+    const unstripped = this.validateWithoutStripping(objectToValidate, schema, prefs, result);
 
-          for (const name of declaredHeaders) {
-            if (!(name in result.headers)) {
-              delete headers[name];
-              delete headers[name.toLowerCase()];
-            }
-          }
-
-          req.headers = headers;
-        }
-      }
-      else if (part in result) {
+    for (const part of VALUE_PARTS) {
+      if (hasOwn(result, part)) {
         req[part] = result[part];
       }
-      else if (keepsUndeclaredParts) {
-        // Undeclared parts are kept by the root schema, so this part was explicitly stripped.
+      else if (unstripped && !hasOwn(unstripped, part)) {
+        // Removed even without unknown-key stripping: the schema strips this part explicitly.
         req[part] = undefined;
       }
-      // Otherwise (composite root such as alternatives / any().when(), or a root with its own
-      // unknown-key rule) leave the part untouched rather than guess.
+      // Otherwise it was only removed as an undeclared part: leave it as sent.
+    }
+
+    if (hasOwn(result, 'headers')) {
+      req.headers = this.mergeHeaders(req.headers, result.headers, unstripped?.headers);
     }
   }
 
   /**
-   * The root keys of a route schema are request parts, not user data. For a plain object root
-   * with no explicit unknown-key rule, allow undeclared parts so `stripUnknown` never removes a
-   * whole part (e.g. headers) the route didn't describe. Validating the full object keeps parts
-   * added conditionally (e.g. via a root `.when()`). An explicit root rule is respected as is.
+   * Re-validates without unknown-key stripping, to tell parts/headers the schema removes on
+   * purpose (`.strip()`, in any branch of a composite or conditional schema) from ones that
+   * were merely undeclared. Returns undefined when that can't be determined.
    */
-  private prepare(schema: JoiSchema): IPreparedSchema {
-    let prepared = this.prepared.get(schema);
-
-    if (!prepared) {
-      const isObjectRoot = schema.type === 'object';
-      const hasExplicitRule = isObjectRoot && schema.$_getFlag('unknown') !== undefined;
-      const keepsUndeclaredParts = isObjectRoot && !hasExplicitRule;
-
-      prepared = {
-        schema: keepsUndeclaredParts ? (schema as unknown as Joi.ObjectSchema).unknown(true) : schema,
-        keepsUndeclaredParts,
-        declaredHeaders: this.getDeclaredHeaders(schema)
-      };
-
-      this.prepared.set(schema, prepared);
+  private validateWithoutStripping(value: object, schema: JoiSchema, prefs: Joi.ValidationOptions, stripped: any): any {
+    if (!prefs.stripUnknown) {
+      return stripped;
     }
 
-    return prepared;
+    const { error, value: unstripped } = schema.validate(value, { ...prefs, stripUnknown: false, allowUnknown: true });
+
+    return error ? undefined : unstripped;
   }
 
-  private getDeclaredHeaders(schema: JoiSchema): string[] {
-    try {
-      const keys = (schema as unknown as Joi.ObjectSchema).extract('headers').describe().keys;
-      return keys ? Object.keys(keys) : [];
+  /**
+   * Builds the downstream headers: validated values win, undeclared headers (Authorization,
+   * cookies, ...) are kept as sent, and headers the schema strips on purpose are removed.
+   */
+  private mergeHeaders(original: Record<string, any>, validated: any, unstripped: any): Record<string, any> {
+    const headers: Record<string, any> = {};
+
+    for (const name of Object.keys(original)) {
+      if (hasOwn(validated, name)) {
+        headers[name] = validated[name];
+      }
+      else if (!unstripped || hasOwn(unstripped, name)) {
+        headers[name] = original[name];
+      }
+      // else: explicitly stripped by the schema, drop it
     }
-    catch {
-      return [];
+
+    if (validated && typeof validated === 'object') {
+      for (const name of Object.keys(validated)) {
+        if (!hasOwn(headers, name)) headers[name] = validated[name];
+      }
     }
+
+    return headers;
   }
 }

@@ -7,13 +7,20 @@ import { KeycloakConfig } from './keycloak.config.js';
 // Upper bound on cached realm key sets, since the realm can come from an unverified token.
 const MAX_REALM_KEY_SETS = 100;
 
-// Minimum time between JWKS refreshes for one realm when a token names an unknown key id.
+// Minimum time between JWKS fetch attempts for one realm.
 const KEY_SET_REFRESH_INTERVAL_MS = 10_000;
+
+// How long a fetched key set is trusted without a successful refresh, so a key Keycloak stops
+// publishing (e.g. a compromised one) stops being accepted. Matches jwks-rsa's default cache age.
+const MAX_KEY_SET_AGE_MS = 10 * 60_000;
 
 interface IRealmKeys {
   client: jwksClient.JwksClient;
   keys: Map<string, string>;
+  /** Last fetch attempt (successful or not), for throttling. */
   fetchedAt: number;
+  /** Last successful fetch, for bounding how long the key set is trusted. */
+  loadedAt: number;
   inflight?: Promise<void>;
 }
 
@@ -111,7 +118,8 @@ export class KeycloakAuth {
       entry = {
         client: jwksClient({ jwksUri, cache: false, rateLimit: false }),
         keys: new Map(),
-        fetchedAt: 0
+        fetchedAt: 0,
+        loadedAt: 0
       };
 
       this.realmKeys.set(jwksUri, entry);
@@ -123,21 +131,27 @@ export class KeycloakAuth {
   /**
    * Resolves the public key for `kid` from the realm's cached key set.
    *
-   * An unknown `kid` refreshes the whole set, at most once per KEY_SET_REFRESH_INTERVAL_MS
-   * per realm. Tokens with made-up key ids can therefore only cause bounded JWKS traffic and
-   * can't starve legitimate lookups: every refresh loads all of the realm's current keys,
-   * including newly rotated ones.
+   * The whole set is refreshed when `kid` is unknown or the set is older than
+   * MAX_KEY_SET_AGE_MS, at most once per KEY_SET_REFRESH_INTERVAL_MS per realm (concurrent
+   * callers share one fetch). Tokens with made-up key ids therefore only cause bounded JWKS
+   * traffic and can't starve legitimate lookups (every refresh loads all current keys,
+   * including newly rotated ones), and a key set that can't be refreshed for longer than
+   * MAX_KEY_SET_AGE_MS is no longer trusted, so withdrawn keys stop working.
    */
   private async getPublicKey(jwksUri: string, kid: string): Promise<string> {
     const entry = this.getRealmKeys(jwksUri);
+    let refreshError: unknown;
 
-    if (!entry.keys.has(kid)) {
-      if (entry.inflight) {
-        await entry.inflight;
-      }
-      else if (Date.now() - entry.fetchedAt >= KEY_SET_REFRESH_INTERVAL_MS) {
-        await this.refreshKeys(entry);
-      }
+    if (!entry.keys.has(kid) || this.isKeySetExpired(entry)) {
+      const refresh = entry.inflight
+        ?? (Date.now() - entry.fetchedAt >= KEY_SET_REFRESH_INTERVAL_MS ? this.refreshKeys(entry) : undefined);
+
+      await refresh?.catch(err => { refreshError = err; });
+    }
+
+    if (this.isKeySetExpired(entry)) {
+      const reason = refreshError instanceof Error ? `: ${refreshError.message}` : '';
+      throw new Error('signing keys could not be refreshed' + reason);
     }
 
     const key = entry.keys.get(kid);
@@ -147,14 +161,20 @@ export class KeycloakAuth {
     return key;
   }
 
+  private isKeySetExpired(entry: IRealmKeys): boolean {
+    return Date.now() - entry.loadedAt >= MAX_KEY_SET_AGE_MS;
+  }
+
   private refreshKeys(entry: IRealmKeys): Promise<void> {
     if (!entry.inflight) {
       entry.inflight = entry.client.getSigningKeys()
         .then(keys => {
           entry.keys = new Map(keys.map(key => [key.kid, key.getPublicKey()]));
+          entry.loadedAt = Date.now();
         })
         .finally(() => {
-          // Failed fetches are throttled too; the last good key set stays in use.
+          // Failed fetches are throttled too; the last good key set stays in use until it
+          // reaches MAX_KEY_SET_AGE_MS.
           entry.fetchedAt = Date.now();
           entry.inflight = undefined;
         });

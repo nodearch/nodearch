@@ -19,6 +19,10 @@ export class ErrorRegistry {
 
     const httpError: HttpError = error instanceof HttpError ? error : new InternalServerError(error.message);
 
+    // res.json() keeps a Content-Type set earlier (e.g. text/html by app middleware), which
+    // could let an error message be rendered as HTML. Error bodies are always JSON.
+    res.type('json');
+
     if (httpError instanceof InternalServerError) { 
       this.logger.error(httpError);
       
